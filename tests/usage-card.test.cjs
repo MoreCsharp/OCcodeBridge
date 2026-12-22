@@ -56,6 +56,28 @@ test('CommandCode GOAT shows plan credits (not dollars), dollar extra credits an
   assert.equal(view.plan(view.item), `CommandCode · GOAT · 本期至 ${local}`);
 });
 
+test('Vercel Token Pass shows dollar windows, derived monthly cap and AI Gateway extra balance', () => {
+  const view = card({
+    id: 'one', vendor: 'vercel-token-pass', status: 'ok',
+    updated_at: new Date().toISOString(),
+    balance: 95.5, balance_currency: 'USD',
+    plan: { name: 'Token Pass', current_period_end: '2030-01-31T00:00:00Z' },
+    limits: [
+      { type: 'five_hour', percent_used: 31.25, used: 1.25, cap: 4, unit: 'usd', resets_at: '2030-01-02T00:00:00Z' },
+      { type: 'monthly', percent_used: 38.3, used: 7.66, cap: 20, unit: 'usd', status: 'derived', resets_at: '2030-01-31T00:00:00Z' },
+    ],
+  });
+  const markup = view.meters(view.item);
+  assert.match(markup, /5 小时/);
+  assert.match(markup, /每月/);
+  assert.doesNotMatch(markup, /每周/);
+  assert.match(markup, /\$1\.25 \/ \$4\.00/);
+  assert.match(markup, /\$7\.66 \/ \$20\.00/);
+  assert.match(markup, /按规则推算/);
+  assert.match(markup, /额外额度 <b>\$95\.50<\/b>（超窗口时会被自动扣用）/);
+  assert.match(view.plan(view.item), /^Vercel Token Pass · Token Pass · 本期至 /);
+});
+
 test('missing values stay unknown and only reported windows get a bar', () => {
   const view = card({
     id: 'one', vendor: 'opencode-go', status: 'ok', updated_at: new Date().toISOString(),

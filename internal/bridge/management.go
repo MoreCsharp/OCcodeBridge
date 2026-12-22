@@ -35,7 +35,7 @@ func (s *Service) registerManagement(raw json.RawMessage) (any, error) {
 		routes = append(routes, map[string]string{"Method": "PUT", "Path": apiBase + "/" + p})
 	}
 	routes = append(routes, map[string]string{"Method": "DELETE", "Path": apiBase + "/credentials"})
-	return map[string]any{"routes": routes, "resources": []map[string]string{{"Path": "/console", "Menu": "OCcodeBridge", "Description": "OpenCode Go / CommandCode 模型、凭据与用量"}}}, nil
+	return map[string]any{"routes": routes, "resources": []map[string]string{{"Path": "/console", "Menu": "OCcodeBridge", "Description": "OpenCode Go / CommandCode / Vercel Token Pass 模型、凭据与用量"}}}, nil
 }
 func managementJSON(code int, v any) (any, error) {
 	return ManagementResponse{StatusCode: code, Headers: http.Header{"Content-Type": []string{"application/json; charset=utf-8"}, "Cache-Control": []string{"no-store"}}, Body: jsonBytes(v)}, nil

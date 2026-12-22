@@ -14,10 +14,9 @@ const ID = "commandcode"
 // ZDRHeader switches the upstream to zero data retention providers.
 const ZDRHeader = "x-cmd-zdr"
 
-// SessionHeader carries the session id. The CLI sends it on every request named
-// x-session-id (buildCommandAuthHeaders in cli.mjs), and forwarding the client's
-// own id keeps upstream caching and rate accounting stable.
-const SessionHeader = "x-session-id"
+// SessionHeader carries the per-conversation session id required by the
+// Provider API on GOAT, Pro, and Max plans.
+const SessionHeader = "CommandCode-Session-Id"
 
 // BaseURL is the inference endpoint; the /alpha usage calls live on the host root.
 const BaseURL = "https://api.commandcode.ai/provider/v1"
@@ -31,16 +30,16 @@ func (Vendor) ID() string          { return ID }
 func (Vendor) DisplayName() string { return "CommandCode" }
 func (Vendor) BaseURL() string     { return BaseURL }
 
-// Headers sends the bearer key; the CLI and the API share one key. The ZDR
-// switch is per credential and off by default.
+// Headers sends the bearer key and a stable per-conversation session id. The
+// client's own session header wins when valid; otherwise the id is derived from
+// the credential and the first system/user messages (see requestSession). The
+// ZDR switch is per credential and off by default.
 func (Vendor) Headers(r vendors.Request) http.Header {
 	h := http.Header{"Authorization": []string{"Bearer " + r.Credential.APIKey}}
 	if r.Credential.ZDR {
 		h.Set(ZDRHeader, "1")
 	}
-	if r.SessionHint != "" {
-		h.Set(SessionHeader, r.SessionHint)
-	}
+	h.Set(SessionHeader, requestSession(r))
 	return h
 }
 

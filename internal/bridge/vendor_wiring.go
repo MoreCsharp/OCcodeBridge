@@ -14,6 +14,7 @@ import (
 	// Blank imports register every vendor package this build ships.
 	_ "github.com/MoreCsharp/OCcodeBridge/internal/vendors/commandcode"
 	_ "github.com/MoreCsharp/OCcodeBridge/internal/vendors/opencodego"
+	_ "github.com/MoreCsharp/OCcodeBridge/internal/vendors/verceltokenpass"
 )
 
 // knownVendor reports whether this build implements the vendor id.
@@ -27,7 +28,7 @@ func knownVendor(id string) bool {
 // missing the field cannot silently reach the wrong upstream.
 func vendorFor(c Credential) (vendors.Vendor, error) {
 	if strings.TrimSpace(c.Vendor) == "" {
-		return nil, fail(400, "凭据未选择厂商：请在「凭据管理 → 编辑」中补选 OpenCode Go 或 CommandCode（可用："+strings.Join(vendors.IDs(), " / ")+"）")
+		return nil, fail(400, "凭据未选择厂商：请在「凭据管理 → 编辑」中补选厂商（可用："+strings.Join(vendors.IDs(), " / ")+"）")
 	}
 	v, ok := vendors.Get(c.Vendor)
 	if !ok {
@@ -78,10 +79,12 @@ func vendorRequestView(r ExecutorRequest, c Credential, model string, stream boo
 // sessionHeaders are the headers clients already use to identify a conversation.
 // Forwarding one keeps upstream caching and rate accounting stable.
 var sessionHeaders = []string{
+	"commandcode-session-id",
 	"x-opencode-session",
 	"x-claude-code-session-id",
 	"x-session-id",
 	"session_id",
+	"conversation_id",
 }
 
 func clientSessionHint(h http.Header) string {

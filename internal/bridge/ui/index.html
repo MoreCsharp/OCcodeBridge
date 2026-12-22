@@ -1659,7 +1659,8 @@
         const derived = /derived/.test(String(limit?.status || '')) ? '<div class="usage-derived">按规则推算</div>' : '';
         return `<div class="usage-meter ${value === null ? '' : value >= 90 ? 'bad' : value >= 70 ? 'warn' : 'good'}"><div class="usage-meter-head"><span>${esc(label)}</span><strong title="已使用${esc(text)}">${text}</strong></div><div class="usage-track" ${value === null ? 'aria-hidden="true"' : `role="progressbar" aria-label="${esc(label)}已用${esc(text)}${stale ? '，上次数据' : ''}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, value)}"`}><span class="usage-fill" style="width:${value === null ? 0 : Math.min(100, value)}%"></span></div>${amounts ? `<div class="usage-amount" title="${esc(amounts.title)}">${esc(amounts.text)}</div>` : ''}<div class="usage-reset">${reset ? `${esc(reset)} 重置${resetPassed ? ' · 待更新' : ''}` : '重置时间 —'}</div>${derived}</div>`;
       }).join('');
-      const balance = usageVendor(item, usage) === 'commandcode' && typeof usage?.balance === 'number' && Number.isFinite(usage.balance) ? usageMoney(usage.balance) : '';
+      const balanceVendor = usageVendor(item, usage);
+      const balance = (balanceVendor === 'commandcode' || balanceVendor === 'vercel-token-pass') && typeof usage?.balance === 'number' && Number.isFinite(usage.balance) ? usageMoney(usage.balance) : '';
       const notes = balance ? `<div class="usage-notes"><span title="付费余额：本周期窗口用尽后，上游会从这里自动扣用。">额外额度 <b>${esc(balance)}</b>（超窗口时会被自动扣用）</span></div>` : '';
       return `<div class="usage-meters">${meters}</div>${notes}`;
     }
@@ -1675,7 +1676,7 @@
       const badge = failed ? '<span class="badge bad">查询失败</span>' : '';
       return `<div class="usage-status ${stale || usage?.error ? 'stale' : ''}" role="status">${badge}${esc(status)}</div>`;
     }
-    const usageVendorNames = { 'opencode-go': 'OpenCode Go', commandcode: 'CommandCode' };
+    const usageVendorNames = { 'opencode-go': 'OpenCode Go', commandcode: 'CommandCode', 'vercel-token-pass': 'Vercel Token Pass' };
     function usageVendorName(item, usage) {
       const id = usageVendor(item, usage);
       return usageVendorNames[id] || id || '厂商未知';
