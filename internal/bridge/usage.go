@@ -179,10 +179,10 @@ type vendorErrorBody interface {
 }
 
 // usageLimitBlock classifies a failed usage call with the vendor's own limit
-// rules. Only a 403 or 429 can be a limit; everything else stays a query failure.
+// rules. Only a 402, 403 or 429 can be a limit; everything else stays a query failure.
 func usageLimitBlock(v vendors.Vendor, err error, now time.Time) *vendors.LimitBlock {
 	status := statusOf(err)
-	if status != 403 && status != 429 {
+	if status != 402 && status != 403 && status != 429 {
 		return nil
 	}
 	body := []byte(err.Error())

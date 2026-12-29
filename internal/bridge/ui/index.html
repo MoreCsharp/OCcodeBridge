@@ -1676,7 +1676,7 @@
       const badge = failed ? '<span class="badge bad">查询失败</span>' : '';
       return `<div class="usage-status ${stale || usage?.error ? 'stale' : ''}" role="status">${badge}${esc(status)}</div>`;
     }
-    const usageVendorNames = { 'opencode-go': 'OpenCode Go', commandcode: 'CommandCode', 'vercel-token-pass': 'Vercel Token Pass' };
+    const usageVendorNames = { 'opencode-go': 'OpenCode Go', commandcode: 'CommandCode', 'vercel-token-pass': 'Vercel Token Pass', fireworks: 'Fireworks' };
     function usageVendorName(item, usage) {
       const id = usageVendor(item, usage);
       return usageVendorNames[id] || id || '厂商未知';

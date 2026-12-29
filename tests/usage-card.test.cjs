@@ -78,6 +78,26 @@ test('Vercel Token Pass shows dollar windows, derived monthly cap and AI Gateway
   assert.match(view.plan(view.item), /^Vercel Token Pass · Token Pass · 本期至 /);
 });
 
+test('Fireworks shows Nexus 5-hour and monthly windows without extra balance note', () => {
+  const view = card({
+    id: 'one', vendor: 'fireworks', status: 'ok',
+    updated_at: new Date().toISOString(),
+    plan: { name: 'Nexus Pro', current_period_end: '2030-01-31T00:00:00Z' },
+    limits: [
+      { type: 'five_hour', percent_used: 42.5, resets_at: '2030-01-02T00:00:00Z' },
+      { type: 'monthly', percent_used: 31.25, used: 12.5, cap: 40, unit: 'usd', resets_at: '2030-01-31T00:00:00Z' },
+    ],
+  });
+  const markup = view.meters(view.item);
+  assert.match(markup, /5 小时/);
+  assert.match(markup, /42\.5%/);
+  assert.match(markup, /每月/);
+  assert.match(markup, /\$12\.50 \/ \$40\.00/);
+  assert.doesNotMatch(markup, /每周/);
+  assert.doesNotMatch(markup, /额外额度/);
+  assert.match(view.plan(view.item), /^Fireworks · Nexus Pro · 本期至 /);
+});
+
 test('missing values stay unknown and only reported windows get a bar', () => {
   const view = card({
     id: 'one', vendor: 'opencode-go', status: 'ok', updated_at: new Date().toISOString(),

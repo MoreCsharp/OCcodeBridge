@@ -90,7 +90,10 @@ func (s *Service) request(r ExecutorRequest, c Credential, j map[string]any, str
 	if err != nil {
 		return upstreamStream{}, err
 	}
-	_, upstreamModel := vendors.SplitUpstreamID(str(j["model"]))
+	upstreamModel := str(j["model"])
+	if prefix, stripped := vendors.SplitUpstreamID(upstreamModel); prefix == v.ID() && stripped != "" {
+		upstreamModel = stripped
+	}
 	payload := jsonBytes(j)
 	headers := s.vendorHeaders(c, v, vendorRequestView(r, c, upstreamModel, stream, payload))
 	*entry.UpstreamAttempts++

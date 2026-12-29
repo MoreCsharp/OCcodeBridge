@@ -13,6 +13,7 @@ import (
 	"github.com/MoreCsharp/OCcodeBridge/internal/vendors"
 	// Blank imports register every vendor package this build ships.
 	_ "github.com/MoreCsharp/OCcodeBridge/internal/vendors/commandcode"
+	_ "github.com/MoreCsharp/OCcodeBridge/internal/vendors/fireworks"
 	_ "github.com/MoreCsharp/OCcodeBridge/internal/vendors/opencodego"
 	_ "github.com/MoreCsharp/OCcodeBridge/internal/vendors/verceltokenpass"
 )
@@ -80,6 +81,7 @@ func vendorRequestView(r ExecutorRequest, c Credential, model string, stream boo
 // Forwarding one keeps upstream caching and rate accounting stable.
 var sessionHeaders = []string{
 	"commandcode-session-id",
+	"x-session-affinity",
 	"x-opencode-session",
 	"x-claude-code-session-id",
 	"x-session-id",
@@ -202,7 +204,7 @@ func (s *Service) classifyResponseError(up upstreamStream, body map[string]any, 
 // the generic classifier runs. Only a returned block changes the outcome; a
 // plain 429 stays an ordinary rate limit.
 func classifyVendorLimitError(v vendors.Vendor, status int, raw []byte, now time.Time, fallback ...int) (error, bool) {
-	if v == nil || status != http.StatusTooManyRequests && status != http.StatusForbidden {
+	if v == nil || (status != http.StatusTooManyRequests && status != http.StatusForbidden && status != http.StatusPaymentRequired) {
 		return nil, false
 	}
 	block := v.ClassifyLimitError(status, raw, now)
