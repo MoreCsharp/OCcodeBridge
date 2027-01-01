@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -305,11 +306,12 @@ func registration() any {
 	return map[string]any{"schema_version": 6, "metadata": map[string]any{"Name": "OCcodeBridge", "Version": Version, "Author": "MoreCsharp", "GitHubRepository": "https://github.com/MoreCsharp/OCcodeBridge", "Description": "OpenCode Go / CommandCode / Vercel Token Pass / Fireworks subscription adapter with reliable streaming, usage windows and request logs", "ConfigFields": []map[string]any{{"Name": "data_dir", "Type": "string", "Description": "Persistent plugin state directory"}}}, "capabilities": map[string]any{"auth_provider": true, "model_provider": true, "executor": true, "executor_model_scope": "oauth", "executor_input_formats": []string{"chat-completions"}, "executor_output_formats": []string{"chat-completions"}, "management_api": true, "quota_provider": true}}
 }
 func (s *Service) modelRegistration() any {
-	return s.modelRegistrationForVendor("")
+	return s.modelRegistrationForCredential(Credential{})
 }
 
-// modelRegistrationForAuth filters the mapping list to the credentials vendor:
-// a model whose upstream belongs to another vendor cannot be served by this key.
+// modelRegistrationForAuth filters the mapping list to the credential's vendor
+// and enabled models: a model whose upstream belongs to another vendor, or that
+// this credential explicitly excludes, cannot be served by this key.
 func (s *Service) modelRegistrationForAuth(raw json.RawMessage) any {
 	var req struct {
 		StorageJSON []byte
@@ -321,37 +323,70 @@ func (s *Service) modelRegistrationForAuth(raw json.RawMessage) any {
 	if len(req.StorageJSON) > 0 {
 		_ = json.Unmarshal(req.StorageJSON, &c)
 	}
-	return s.modelRegistrationForVendor(c.Vendor)
+	if c.ID != "" {
+		s.mu.RLock()
+		if current, ok := s.creds[c.ID]; ok {
+			c = current
+		}
+		s.mu.RUnlock()
+	}
+	return s.modelRegistrationForCredential(c)
 }
 
-func (s *Service) modelRegistrationForVendor(vendorID string) any {
+func (s *Service) modelRegistrationForCredential(c Credential) any {
 	cfg := s.config()
 	models := []map[string]any{}
+	seen := map[string]bool{}
 	for _, m := range cfg.Models {
-		if vendorID != "" {
-			if id, _ := vendors.SplitUpstreamID(m.UpstreamID); id != vendorID {
+		if c.Vendor != "" {
+			if id, _ := vendors.SplitUpstreamID(m.UpstreamID); id != c.Vendor {
 				continue
 			}
 		}
+		if c.excludesModel(m.ID) || seen[m.ID] {
+			continue
+		}
+		seen[m.ID] = true
 		models = append(models, map[string]any{"ID": m.ID, "Name": m.UpstreamID, "Object": "model", "OwnedBy": Provider, "DisplayName": m.ID, "SupportedGenerationMethods": []string{"chat"}, "UserDefined": true})
 	}
 	return map[string]any{"Provider": Provider, "Models": models}
 }
+
 func (s *Service) resolveModel(model string) (string, error) {
+	return s.resolveModelForVendor(model, "")
+}
+
+func (s *Service) resolveModelForVendor(model, vendorID string) (string, error) {
 	cfg := s.config()
+	var matchedVendors []string
 	for _, m := range cfg.Models {
-		if model == m.ID {
+		if model != m.ID {
+			continue
+		}
+		prefix, _ := vendors.SplitUpstreamID(m.UpstreamID)
+		if vendorID == "" || prefix == vendorID {
 			return m.UpstreamID, nil
 		}
+		matchedVendors = append(matchedVendors, prefix)
+	}
+	if len(matchedVendors) > 0 {
+		return "", fail(400, "model "+model+" belongs to vendor "+strings.Join(matchedVendors, ", ")+" and cannot use a "+vendorID+" credential")
 	}
 	return "", fail(400, "model is not enabled in OCcodeBridge: "+model)
 }
+
 func authData(c Credential, filename string) any {
 	// Metadata and stored auth JSON must agree, including after hot reload.
 	var rules []any
 	_ = json.Unmarshal(jsonBytes(c.RequestScopedErrors), &rules)
 	c = normalizeQuotaCredential(c)
-	return map[string]any{"Provider": Provider, "ID": routingID(c, filename), "FileName": filename, "Label": c.Label, "Disabled": c.Disabled || c.QuotaBlock != nil, "ProxyURL": c.ProxyURL, "StorageJSON": jsonBytes(c), "Metadata": map[string]any{"type": Provider, "request_scoped_errors": rules}, "Attributes": map[string]string{"auth_kind": "api_key"}}
+	metadata := map[string]any{"type": Provider, "request_scoped_errors": rules}
+	attributes := map[string]string{"auth_kind": "api_key"}
+	if p := normalizedPriority(c.Priority); p != nil {
+		metadata["priority"] = *p
+		attributes["priority"] = strconv.Itoa(*p)
+	}
+	return map[string]any{"Provider": Provider, "ID": routingID(c, filename), "FileName": filename, "Label": c.Label, "Disabled": c.Disabled || c.QuotaBlock != nil, "ProxyURL": c.ProxyURL, "StorageJSON": jsonBytes(c), "Metadata": metadata, "Attributes": attributes}
 }
 func (s *Service) authData(c Credential, filename string) any {
 	c.RequestScopedErrors = s.currentErrorRules()
@@ -396,6 +431,7 @@ func (s *Service) parseAuth(raw json.RawMessage) (any, error) {
 	if c.Label == "" {
 		c.Label = c.ID
 	}
+	c.ExcludedModels = normalizedExcludedModels(c.ExcludedModels)
 	s.mu.RLock()
 	revoked := s.revoked[c.ID]
 	s.mu.RUnlock()
@@ -543,7 +579,11 @@ func (s *Service) credentials() []map[string]any {
 	sortCredentials(creds)
 	out := []map[string]any{}
 	for _, c := range creds {
-		entry := map[string]any{"id": c.ID, "label": c.Label, "enabled": !c.Disabled, "priority": c.Priority}
+		excluded := normalizedExcludedModels(c.ExcludedModels)
+		if excluded == nil {
+			excluded = []string{}
+		}
+		entry := map[string]any{"id": c.ID, "label": c.Label, "vendor": c.Vendor, "zdr": c.ZDR, "enabled": !c.Disabled, "priority": c.Priority, "excluded_models": excluded}
 		for key, value := range s.quotaStatus(c.ID) {
 			entry[key] = value
 		}

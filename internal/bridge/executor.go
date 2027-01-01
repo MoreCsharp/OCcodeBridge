@@ -44,11 +44,14 @@ func (s *Service) prepare(r ExecutorRequest) (map[string]any, Credential, string
 }
 
 func (s *Service) prepareWithCredential(r ExecutorRequest, c Credential) (map[string]any, Credential, string, error) {
-	up, e := s.resolveModel(r.Model)
+	v, e := vendorFor(c)
 	if e != nil {
 		return nil, c, "", e
 	}
-	v, e := vendorFor(c)
+	if c.excludesModel(r.Model) {
+		return nil, c, "", fail(400, "model "+r.Model+" is disabled for credential "+c.Label)
+	}
+	up, e := s.resolveModelForVendor(r.Model, v.ID())
 	if e != nil {
 		return nil, c, "", e
 	}

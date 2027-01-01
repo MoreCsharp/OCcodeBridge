@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/MoreCsharp/OCcodeBridge/internal/vendors"
 )
 
 // Diagnostics are collected only for explicit management probes, never normal traffic.
@@ -64,8 +66,12 @@ func (s *Service) testModel(r ManagementRequest) (any, error) {
 	default:
 		return managementJSON(400, map[string]any{"error": "无效的测试思考强度"})
 	}
-	upstream, err := s.resolveModel(in.Model)
+	upstreamVendor, _ := vendors.SplitUpstreamID(in.UpstreamID)
+	upstream, err := s.resolveModelForVendor(in.Model, upstreamVendor)
 	if err != nil {
+		if _, aliasErr := s.resolveModel(in.Model); aliasErr == nil {
+			return managementJSON(409, map[string]any{"error": "模型映射已变更，请刷新后重试"})
+		}
 		return managementJSON(400, map[string]any{"error": safeError(err)})
 	}
 	if upstream != in.UpstreamID {
@@ -102,7 +108,11 @@ func (s *Service) testModel(r ManagementRequest) (any, error) {
 	}
 	j, credential, upstream, err := s.prepareProbe(req, in.CredentialID)
 	if err == nil && upstream != in.UpstreamID {
-		err = fail(409, "模型映射已变更，请刷新后重试")
+		if credential.Vendor != "" && upstreamVendor != "" && credential.Vendor != upstreamVendor {
+			err = fail(400, fmt.Sprintf("所选凭据属于 %s，无法测试 %s 的模型映射", credential.Vendor, upstreamVendor))
+		} else {
+			err = fail(409, "模型映射已变更，请刷新后重试")
+		}
 	}
 	entry := s.newLog(req, credential, upstream)
 	s.applyReasoningMapping(j, &entry)

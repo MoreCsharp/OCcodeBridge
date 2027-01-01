@@ -242,6 +242,10 @@
     .model-test-tools .panel-hint { margin: 0; font-size: 11px; }
     .model-row { flex-wrap: wrap; }
     .model-row > .model-main { flex: 1 1 180px; }
+    .model-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+    .credential-models-list { display: grid; gap: 6px; max-height: 160px; overflow: auto; margin-top: 6px; }
+    .credential-model-option { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink); cursor: pointer; }
+    .credential-model-option input { margin: 0; }
     .model-test-result { flex-basis: 100%; min-width: 0; padding-top: 10px; border-top: 1px solid var(--inset-line); display: grid; gap: 7px; }
     .model-test-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
     .model-test-error { min-width: 0; color: var(--danger); font-size: 12px; }
@@ -577,7 +581,7 @@
     <section id="modelsPanel" role="tabpanel" aria-labelledby="modelsTab" hidden>
       <div class="config-grid">
         <div class="panel">
-          <div class="panel-head"><div><h2>模型映射</h2><p class="panel-hint">客户端名称与厂商上游模型（上游 ID 带厂商前缀）</p></div><div class="row-actions"><button class="button compact primary" id="openModel" type="button" data-icon="plus">添加模型</button></div></div>
+          <div class="panel-head"><div><h2>模型映射</h2><p class="panel-hint">同一客户端名称可映射到多个厂商，调度与降级按各凭据的 CPA 优先级自动生效</p></div><div class="row-actions"><button class="button compact primary" id="openModel" type="button" data-icon="plus">添加模型</button></div></div>
           <div class="model-test-tools"><label for="modelTestCredential">测试凭据</label><select class="control" id="modelTestCredential"><option value="">暂无可用额度的凭据</option></select><label for="modelTestReasoning" title="此测试直接调用上游，不经过 CPA 的 payload 规则。所选值作为映射前的输入；启用插件思考强度映射后，以映射后的值发送。">测试思考强度</label><select class="control" id="modelTestReasoning" title="仅影响模型测试的输入；未指定时也会应用已保存的「未设置」映射，不代表关闭思考。"><option value="">未指定</option><option value="none">none</option><option value="minimal">minimal</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max">max</option></select><p class="panel-hint">发送一条简短消息 · 结果仅代表所选账号 · 完整响应耗时：&lt;3 秒绿 / 3–10 秒黄 / ≥10 秒红</p></div>
           <div id="modelList" aria-live="polite"><div class="empty">正在读取模型…</div></div>
           <p class="inline-state" id="modelState"></p>
@@ -757,7 +761,7 @@
     <h2 id="modelFormTitle">添加模型映射</h2>
     <div class="model-fetch-tools"><div class="field"><label for="modelVendor">厂商</label><select class="control" id="modelVendor"></select></div><button class="button fetch-models" id="refreshModels" type="button" data-icon="refresh">获取上游模型</button></div>
     <form class="form-stack" id="modelForm" autocomplete="off">
-      <div class="field"><label for="modelId">客户端模型名称</label><input class="control mono" id="modelId" required placeholder="例如 deepseek-v4.1-flash" autocomplete="off"></div>
+      <div class="field"><label for="modelId">客户端模型名称</label><input class="control mono" id="modelId" required placeholder="例如 deepseek-v4.1-flash" autocomplete="off"><div class="subtext">不同厂商可使用相同的客户端模型名称，请求时由 CPA 按各凭据优先级调度。</div></div>
       <div class="field"><label for="upstreamId">上游模型（含厂商前缀）</label><input class="control mono" id="upstreamId" required placeholder="例如 opencode-go/deepseek-v4.1-flash" autocomplete="off"></div>
       <p class="inline-state" id="modelDialogState" role="alert"></p>
       <div class="dialog-actions"><button class="button" id="cancelModelEdit" type="button" data-icon="close">取消</button><button class="button primary" id="saveModel" type="submit" data-icon="plus">添加模型</button></div>
@@ -803,7 +807,12 @@
       <div class="field panel" style="padding: 14px; background: var(--inset-bg);">
         <label for="credentialPriority" style="color: var(--ink);"><span class="primary-text">账号优先级</span></label>
         <input class="control" id="credentialPriority" name="priority" type="number" min="0" max="100" step="1" placeholder="不设置" aria-describedby="credentialPriorityHint">
-        <div class="subtext" id="credentialPriorityHint">数字越大越优先被调度；留空表示不设置，按 CPA 自身顺序。多个账号时，优先级高的会先被使用。</div>
+        <div class="subtext" id="credentialPriorityHint">数字越大越优先被调度；留空表示不设置，按 CPA 自身顺序。多个账号（含跨厂商共享同一模型名）时，优先级高的会先被使用。</div>
+      </div>
+      <div class="field panel" id="credentialModelsField" style="padding: 14px; background: var(--inset-bg);" hidden>
+        <label style="color: var(--ink);"><span class="primary-text">可用模型</span></label>
+        <div class="subtext">取消勾选可仅对该凭据屏蔽指定模型；默认启用该厂商全部已配置模型。</div>
+        <div class="credential-models-list" id="credentialModelsList"></div>
       </div>
       <p class="inline-state" id="credentialDialogState" role="alert"></p>
       <div class="dialog-actions"><button class="button" id="cancelCredential" type="button" data-icon="close">取消</button><button class="button primary" id="saveCredential" type="submit" data-icon="plus">添加凭据</button></div>
@@ -1474,16 +1483,43 @@
     }
     function renderModelRows() {
       const credential = $('modelTestCredential').value;
+      const vendorOf = (upstream) => String(upstream || '').split('/')[0];
+      const vendorLabel = (vendorID) => (Array.isArray(state.vendors) ? state.vendors.find((v) => v.id === vendorID)?.name : '') || vendorID;
+      const aliasCounts = new Map();
+      for (const item of state.models) aliasCounts.set(item.id, (aliasCounts.get(item.id) || 0) + 1);
+      const credentials = typeof credentialView !== 'undefined' && Array.isArray(credentialView.items) ? credentialView.items : null;
+      const selectedCred = credentials ? credentials.find((item) => item.id === credential) : null;
       $('modelList').innerHTML = state.models.length ? state.models.map((model, index) => {
         const test = modelTestResults.get(modelTestKey(model));
-        return `<div class="model-row"><div class="model-main"><div class="primary-text mono">${shown(model.id)}</div><div class="subtext mono">→ ${shown(model.upstream_id)}</div></div><div class="row-actions"><button class="button compact test-model" type="button" data-index="${index}" ${!credential || test?.pending || reasoningMappingBusy ? 'disabled' : ''}>${buttonIcon('test')}${test?.pending ? '测试中…' : '测试模型'}</button><button class="button compact edit-model" type="button" data-index="${index}">${buttonIcon('edit')}编辑</button><button class="button compact danger delete-model" type="button" data-index="${index}">${buttonIcon('trash')}删除</button></div>${modelTestHTML(test)}</div>`;
+        const vendor = vendorOf(model.upstream_id);
+        const sharedCount = aliasCounts.get(model.id) || 1;
+        const wrongVendor = !!(selectedCred?.vendor && vendor && selectedCred.vendor !== vendor);
+        const excludedOnSelected = !!(selectedCred && Array.isArray(selectedCred.excluded_models) && selectedCred.excluded_models.includes(model.id));
+        const testTitle = wrongVendor
+          ? `所选测试凭据属于 ${vendorLabel(selectedCred.vendor)}，与当前映射厂商 ${vendorLabel(vendor)} 不匹配`
+          : excludedOnSelected ? '所选测试凭据已屏蔽此模型' : '';
+        const badges = [];
+        if (vendor) badges.push(`<span class="badge">${esc(vendorLabel(vendor))}</span>`);
+        if (sharedCount > 1) badges.push(`<span class="badge good" title="同一客户端模型名已映射到 ${sharedCount} 个厂商，CPA 将按各凭据优先级调度">多厂商共享 · ${sharedCount}</span>`);
+        if (credentials && vendor) {
+          const matched = credentials
+            .filter((item) => item.vendor === vendor && item.enabled !== false && !(typeof credentialQuotaPaused === 'function' && credentialQuotaPaused(item)) && !(Array.isArray(item.excluded_models) && item.excluded_models.includes(model.id)))
+            .sort((a, b) => (b.priority || 0) - (a.priority || 0));
+          if (matched.length) {
+            const chain = matched.slice(0, 3).map((item) => `${item.label || item.id}(${item.priority || 0})`).join(' → ');
+            badges.push(`<span class="subtext" title="该厂商当前参与调度的凭据（按 CPA 优先级从高到低）">凭据：${esc(chain)}${matched.length > 3 ? ` 等 ${matched.length} 个` : ''}</span>`);
+          }
+        }
+        const metaHTML = badges.length ? `<div class="model-meta">${badges.join('')}</div>` : '';
+        return `<div class="model-row"><div class="model-main"><div class="primary-text mono">${shown(model.id)}</div><div class="subtext mono">→ ${shown(model.upstream_id)}</div>${metaHTML}</div><div class="row-actions"><button class="button compact test-model" type="button" data-index="${index}" ${!credential || wrongVendor || excludedOnSelected || test?.pending || reasoningMappingBusy ? 'disabled' : ''}${testTitle ? ` title="${esc(testTitle)}"` : ''}>${buttonIcon('test')}${test?.pending ? '测试中…' : '测试模型'}</button><button class="button compact edit-model" type="button" data-index="${index}">${buttonIcon('edit')}编辑</button><button class="button compact danger delete-model" type="button" data-index="${index}">${buttonIcon('trash')}删除</button></div>${modelTestHTML(test)}</div>`;
       }).join('') : '<div class="empty">暂无模型映射</div>';
     }
     function syncModelTestCredentials() {
       const available = credentialView.items.filter((item) => !credentialQuotaPaused(item));
       const field = $('modelTestCredential');
       const selected = field.value;
-      field.replaceChildren(...(available.length ? available.map((item) => new Option(`${item.label || item.id} · ${item.id}${item.enabled === false ? ' · 人工停用' : ''}`, item.id)) : [new Option('暂无可用额度的凭据', '')]));
+      const vendorLabel = (vendorID) => state.vendors.find((v) => v.id === vendorID)?.name || vendorID;
+      field.replaceChildren(...(available.length ? available.map((item) => new Option(`${item.label || item.id}${item.vendor ? ` · ${vendorLabel(item.vendor)}` : ''}${item.priority ? ` · 优先级 ${item.priority}` : ''}${item.enabled === false ? ' · 人工停用' : ''}`, item.id)) : [new Option('暂无可用额度的凭据', '')]));
       if (available.some((item) => item.id === selected)) field.value = selected;
       dropdowns.get('modelTestCredential').sync();
       renderModelRows();
@@ -1512,8 +1548,16 @@
       const additions = state.modelCandidates.filter((m) => state.selectedCandidates.has(modelKey(m)) && !initial.has(modelKey(m)));
       return { additions, removed, next: [...kept, ...additions] };
     }
+    function candidateVendor(model) {
+      return String(model?.upstream_id || '').split('/')[0];
+    }
     function candidateConflict(model) {
-      return !state.candidateSnapshot.some((m) => modelKey(m) === modelKey(model)) && state.candidateSnapshot.some((m) => m.id.toLowerCase() === model.id.toLowerCase());
+      const vendor = candidateVendor(model);
+      return !state.candidateSnapshot.some((m) => modelKey(m) === modelKey(model)) && state.candidateSnapshot.some((m) => m.id.toLowerCase() === model.id.toLowerCase() && candidateVendor(m) === vendor);
+    }
+    function candidateShared(model) {
+      const vendor = candidateVendor(model);
+      return !state.candidateSnapshot.some((m) => modelKey(m) === modelKey(model)) && state.candidateSnapshot.some((m) => m.id.toLowerCase() === model.id.toLowerCase() && candidateVendor(m) !== vendor);
     }
     function updateCandidateCount() {
       const { additions, removed } = candidateChanges();
@@ -1531,7 +1575,8 @@
       $('candidateList').innerHTML = visible.length ? visible.map((model) => {
         const added = existing.has(modelKey(model));
         const conflict = candidateConflict(model);
-        return `<label class="candidate-row"><input class="candidate-check" type="checkbox" data-index="${model.index}" ${conflict || state.candidateBusy ? 'disabled' : ''} ${state.selectedCandidates.has(modelKey(model)) ? 'checked' : ''}><span class="model-main"><strong class="mono">${esc(model.id)}</strong><span class="subtext mono" style="display:block">→ ${esc(model.upstream_id)}</span></span>${conflict ? '<span class="badge">名称已被自定义映射占用</span>' : added ? '<span class="badge">已添加</span>' : ''}</label>`;
+        const shared = !conflict && candidateShared(model);
+        return `<label class="candidate-row"><input class="candidate-check" type="checkbox" data-index="${model.index}" ${conflict || state.candidateBusy ? 'disabled' : ''} ${state.selectedCandidates.has(modelKey(model)) ? 'checked' : ''}><span class="model-main"><strong class="mono">${esc(model.id)}</strong><span class="subtext mono" style="display:block">→ ${esc(model.upstream_id)}</span></span>${conflict ? '<span class="badge">同厂商已有同名映射</span>' : added ? '<span class="badge">已添加</span>' : shared ? '<span class="badge good">与其他厂商共享名称</span>' : ''}</label>`;
       }).join('') : '<div class="candidate-empty">没有匹配的模型</div>';
       updateCandidateCount();
       $('selectCandidates').disabled = state.candidateBusy || !visible.some((m) => !candidateConflict(m));
@@ -1575,7 +1620,8 @@
       $('openClearAffinity').disabled = clearAffinity.busy || !credentialView.items.length;
       $('openClearAffinity').title = clearAffinity.busy ? '正在重新分配会话' : !credentialView.items.length ? '请先添加账号' : '清除旧会话绑定，按当前优先级重新选账号';
       $('openClearAffinity').setAttribute('aria-busy', String(clearAffinity.busy));
-      $('clearAffinityOrder').innerHTML = enabled.length ? enabled.map((item) => `<div><strong>${esc(item.label || item.id)}</strong> · 优先级 ${esc(item.priority || 0)}</div>`).join('') : '当前没有启用的账号';
+      const vendorLabel = (vendorID) => (Array.isArray(state.vendors) ? state.vendors.find((v) => v.id === vendorID)?.name : '') || vendorID;
+      $('clearAffinityOrder').innerHTML = enabled.length ? enabled.map((item) => `<div><strong>${esc(item.label || item.id)}</strong>${item.vendor ? ` · ${esc(vendorLabel(item.vendor))}` : ''} · 优先级 ${esc(item.priority || 0)}</div>`).join('') : '当前没有启用的账号';
       $('confirmClearAffinity').disabled = clearAffinity.busy || !credentialView.items.length;
       setButtonLabel('confirmClearAffinity', clearAffinity.busy ? '正在重新分配…' : '清除旧绑定，重新分配');
       $('cancelClearAffinity').disabled = clearAffinity.busy;
@@ -1719,13 +1765,14 @@
         credentialView.page = Math.floor(Math.max(0, ordered.findIndex((item) => item.id === focusID)) / CREDENTIAL_PAGE_SIZE);
       }
       const query = $('credentialSearch').value.trim().toLocaleLowerCase();
-      const filtered = ordered.filter((item) => `${item.label} ${item.id}`.toLocaleLowerCase().includes(query));
+      const vendorLabel = (vendorID) => (typeof state !== 'undefined' && Array.isArray(state.vendors) ? state.vendors.find((v) => v.id === vendorID)?.name : '') || vendorID;
+      const filtered = ordered.filter((item) => `${item.label} ${item.id} ${item.vendor || ''} ${vendorLabel(item.vendor || '')}`.toLocaleLowerCase().includes(query));
       const pages = Math.max(1, Math.ceil(filtered.length / CREDENTIAL_PAGE_SIZE));
       credentialView.page = Math.min(credentialView.page, pages - 1);
       credentialView.visible = filtered.slice(credentialView.page * CREDENTIAL_PAGE_SIZE, (credentialView.page + 1) * CREDENTIAL_PAGE_SIZE);
       const visibleIDs = new Set(credentialView.visible.map((item) => item.id));
       for (const id of credentialView.queue.keys()) if (!visibleIDs.has(id)) credentialView.queue.delete(id);
-      $('credentialList').innerHTML = credentialView.visible.length ? credentialView.visible.map((item) => `<div class="credential-row${credentialQuotaPaused(item) ? ' quota-paused' : ''}" data-id="${esc(item.id)}"><div class="credential-main"><div class="credential-title"><span class="primary-text" title="${esc(item.label)}">${shown(item.label, '未命名')}</span><span class="credential-schedule-badges">${credentialScheduleBadges(item)}</span></div><div class="subtext mono credential-id" title="${esc(item.id)}">${esc(item.id)}</div><div class="subtext credential-priority"><span class="badge">优先级 ${esc(item.priority || 0)}</span><span class="credential-quota-recovery">${credentialQuotaRecoveryHTML(item)}</span></div><div class="credential-schedule-detail">${credentialScheduleDetail(item)}</div><div class="credential-status">${usageStatusHTML(item)}</div></div><div class="credential-usage">${usageHTML(item)}</div><div class="credential-bottom"><div class="credential-plan">${usagePlanHTML(item)}</div><div class="row-actions">${credentialToggleHTML(item)}<button class="button compact reset-cooldown" type="button" data-id="${esc(item.id)}" ${item.enabled === false || credentialQuotaPaused(item) || credentialToggleState(item).disabled ? 'disabled' : ''} title="清除插件与宿主冷却，不改变上游额度">${buttonIcon('undo')}清除冷却</button><button class="button compact recheck-credential" type="button" data-id="${esc(item.id)}" hidden title="重新查询用量；查询成功即清除「套餐不支持 API」状态">重新检测</button><button class="button compact refresh-usage" type="button" data-id="${esc(item.id)}" ${credentialView.pending.has(item.id) ? 'disabled' : ''}>${buttonIcon('refresh')}刷新</button><button class="button compact edit-credential" type="button" data-id="${esc(item.id)}" data-label="${esc(item.label)}">${buttonIcon('edit')}编辑</button><button class="button compact danger remove-credential" type="button" data-id="${esc(item.id)}" data-label="${esc(item.label)}">${buttonIcon('trash')}删除</button></div></div></div>`).join('') : `<div class="empty">${query ? '没有匹配的凭据' : '尚未添加凭据'}</div>`;
+      $('credentialList').innerHTML = credentialView.visible.length ? credentialView.visible.map((item) => `<div class="credential-row${credentialQuotaPaused(item) ? ' quota-paused' : ''}" data-id="${esc(item.id)}"><div class="credential-main"><div class="credential-title"><span class="primary-text" title="${esc(item.label)}">${shown(item.label, '未命名')}</span><span class="credential-schedule-badges">${credentialScheduleBadges(item)}</span></div><div class="subtext mono credential-id" title="${esc(item.id)}">${esc(item.id)}</div><div class="subtext credential-priority">${item.vendor ? `<span class="badge">${esc(vendorLabel(item.vendor))}</span>` : ''}<span class="badge">优先级 ${esc(item.priority || 0)}</span>${Array.isArray(item.excluded_models) && item.excluded_models.length ? `<span class="badge" title="已屏蔽：${esc(item.excluded_models.join(', '))}">已屏蔽 ${item.excluded_models.length} 个模型</span>` : ''}<span class="credential-quota-recovery">${credentialQuotaRecoveryHTML(item)}</span></div><div class="credential-schedule-detail">${credentialScheduleDetail(item)}</div><div class="credential-status">${usageStatusHTML(item)}</div></div><div class="credential-usage">${usageHTML(item)}</div><div class="credential-bottom"><div class="credential-plan">${usagePlanHTML(item)}</div><div class="row-actions">${credentialToggleHTML(item)}<button class="button compact reset-cooldown" type="button" data-id="${esc(item.id)}" ${item.enabled === false || credentialQuotaPaused(item) || credentialToggleState(item).disabled ? 'disabled' : ''} title="清除插件与宿主冷却，不改变上游额度">${buttonIcon('undo')}清除冷却</button><button class="button compact recheck-credential" type="button" data-id="${esc(item.id)}" hidden title="重新查询用量；查询成功即清除「套餐不支持 API」状态">重新检测</button><button class="button compact refresh-usage" type="button" data-id="${esc(item.id)}" ${credentialView.pending.has(item.id) ? 'disabled' : ''}>${buttonIcon('refresh')}刷新</button><button class="button compact edit-credential" type="button" data-id="${esc(item.id)}" data-label="${esc(item.label)}">${buttonIcon('edit')}编辑</button><button class="button compact danger remove-credential" type="button" data-id="${esc(item.id)}" data-label="${esc(item.label)}">${buttonIcon('trash')}删除</button></div></div></div>`).join('') : `<div class="empty">${query ? '没有匹配的凭据' : '尚未添加凭据'}</div>`;
       $('credentialCount').textContent = query ? `${filtered.length} / ${credentialView.items.length} 个凭据` : `${filtered.length} 个凭据`;
       for (const row of $('credentialList').children) {
         const item = credentialView.visible.find((entry) => entry.id === row.dataset.id);
@@ -2048,7 +2095,8 @@
       const upstream_id = $('upstreamId').value;
       if (!id.trim() || !upstream_id.trim()) { $('modelDialogState').textContent = '两个模型名称都不能为空'; return; }
       if (!state.vendors.some((vendor) => upstream_id.startsWith(`${vendor.id}/`))) { $('modelDialogState').textContent = '上游模型需要以厂商前缀开头，例如 opencode-go/模型名'; return; }
-      if (state.models.some((model, index) => index !== state.editingModelIndex && String(model.id).toLowerCase() === id.toLowerCase())) { $('modelDialogState').textContent = '客户端模型名称已存在'; return; }
+      const targetVendor = upstream_id.split('/')[0];
+      if (state.models.some((model, index) => index !== state.editingModelIndex && String(model.id).toLowerCase() === id.toLowerCase() && String(model.upstream_id || '').split('/')[0] === targetVendor)) { $('modelDialogState').textContent = `厂商 ${targetVendor} 下已存在同名客户端模型`; return; }
       const next = state.models.map((model) => ({ ...model }));
       const existing = state.models[state.editingModelIndex];
       const item = { ...existing, id, upstream_id };
@@ -2071,7 +2119,13 @@
     function renderReasoningModels() {
       const field = $('reasoningMappingModel');
       const selected = field.value;
-      field.replaceChildren(...(state.models.length ? state.models.map((model) => new Option(model.id, modelKey(model))) : [new Option('暂无模型', '')]));
+      const counts = new Map();
+      for (const model of state.models) counts.set(model.id, (counts.get(model.id) || 0) + 1);
+      const vendorLabel = (upstream) => {
+        const id = String(upstream || '').split('/')[0];
+        return state.vendors.find((v) => v.id === id)?.name || id;
+      };
+      field.replaceChildren(...(state.models.length ? state.models.map((model) => new Option((counts.get(model.id) || 0) > 1 ? `${model.id} (${vendorLabel(model.upstream_id)})` : model.id, modelKey(model))) : [new Option('暂无模型', '')]));
       if (state.models.some((model) => modelKey(model) === selected)) field.value = selected;
       dropdowns.get(field.id).sync();
       for (const key of reasoningDrafts.keys()) if (!state.models.some((model) => modelKey(model) === key)) reasoningDrafts.delete(key);
@@ -2253,25 +2307,50 @@
       $('credentialZDR').disabled = !supported;
       if (!supported) $('credentialZDR').checked = false;
     }
+    function syncCredentialModelsField(excludedModels = null) {
+      const vendorID = $('credentialVendor').value;
+      const vendorModels = state.models.filter((model) => String(model.upstream_id || '').split('/')[0] === vendorID);
+      const field = $('credentialModelsField');
+      const list = $('credentialModelsList');
+      if (!vendorID || !vendorModels.length) {
+        field.hidden = true;
+        list.replaceChildren();
+        return;
+      }
+      const excluded = new Set(Array.isArray(excludedModels) ? excludedModels : []);
+      field.hidden = false;
+      list.innerHTML = vendorModels.map((model) => `<label class="credential-model-option"><input type="checkbox" class="credential-model-check" value="${esc(model.id)}" ${excluded.has(model.id) ? '' : 'checked'}><span class="mono">${esc(model.id)}</span><span class="subtext mono">→ ${esc(model.upstream_id)}</span></label>`).join('');
+    }
+    function readCredentialExcludedModels() {
+      const checks = [...$('credentialModelsList').querySelectorAll('.credential-model-check')];
+      return checks.filter((input) => !input.checked).map((input) => input.value);
+    }
     function openCredentialDialog(id = '', label = '') {
       state.editingCredentialId = id;
       $('credentialForm').reset();
       $('credentialLabel').value = label;
       const credential = credentialView.items.find((item) => item.id === id);
       $('credentialVendor').value = credential?.vendor || state.vendors[0]?.id || '';
+      dropdowns.get('credentialVendor')?.sync();
       $('credentialZDR').checked = credential?.zdr === true;
       syncCredentialZDRField();
+      syncCredentialModelsField(credential?.excluded_models || []);
       $('credentialPriority').value = credential?.priority || '';
       $('credentialKey').required = !id;
       $('credentialKey').placeholder = id ? '留空保持原有 Key' : '输入新的 API Key';
       $('credentialDialogTitle').textContent = id ? '编辑凭据' : '添加凭据';
-      $('credentialDialogHint').textContent = id ? '留空 API Key 仅更新名称、厂商和优先级。' : '输入名称、厂商和 API Key，可选设置优先级。';
+      $('credentialDialogHint').textContent = id ? '留空 API Key 仅更新名称、厂商、优先级和可用模型。' : '输入名称、厂商和 API Key，可选设置优先级和可用模型。';
       setButtonLabel('saveCredential', id ? '保存凭据' : '添加凭据', id ? 'save' : 'plus');
       $('credentialDialogState').textContent = '';
       $('credentialDialog').showModal();
       $('credentialLabel').focus();
     }
-    $('credentialVendor').addEventListener('change', syncCredentialZDRField);
+    $('credentialVendor').addEventListener('change', () => {
+      syncCredentialZDRField();
+      const credential = credentialView.items.find((item) => item.id === state.editingCredentialId);
+      const sameVendor = credential && credential.vendor === $('credentialVendor').value;
+      syncCredentialModelsField(sameVendor ? (credential.excluded_models || []) : []);
+    });
     $('openCredential').addEventListener('click', () => openCredentialDialog());
     $('cancelCredential').addEventListener('click', () => $('credentialDialog').close());
     $('credentialDialog').addEventListener('cancel', (event) => { if (state.credentialBusy) event.preventDefault(); });
@@ -2299,6 +2378,10 @@
       $('credentialDialogState').textContent = '正在保存…';
       try {
         const body = { label, priority, vendor, zdr: $('credentialZDR').checked === true };
+        const previousCredential = id ? credentialView.items.find((item) => item.id === id) : null;
+        if (!$('credentialModelsField').hidden || (previousCredential && previousCredential.vendor !== vendor)) {
+          body.excluded_models = readCredentialExcludedModels();
+        }
         if (apiKey) body.api_key = apiKey;
         const saved = await api('/credentials', { method: id ? 'PUT' : 'POST', query: id ? { id } : undefined, body });
         if (id && apiKey) { credentialView.usage.delete(id); credentialView.pending.delete(id); credentialView.queue.delete(id); }

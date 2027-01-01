@@ -71,7 +71,8 @@ func (s *Service) affinityFile(c Credential) (affinityFile, error) {
 	if json.Unmarshal(raw, &disk) != nil || json.Unmarshal(raw, &fields) != nil || disk.Type != Provider ||
 		(disk.ID != c.ID && !(disk.ID == "" && strings.TrimSuffix(name, ".json") == c.ID)) ||
 		disk.RoutingID != c.RoutingID || disk.APIKey != c.APIKey || disk.Disabled != c.Disabled ||
-		priorityValue(disk) != priorityValue(c) || disk.ProxyURL != c.ProxyURL {
+		priorityValue(disk) != priorityValue(c) || disk.ProxyURL != c.ProxyURL ||
+		!bytes.Equal(jsonBytes(normalizedExcludedModels(disk.ExcludedModels)), jsonBytes(normalizedExcludedModels(c.ExcludedModels))) {
 		return affinityFile{}, fmt.Errorf("账号 %s 刚有变更，请刷新页面后重试", c.Label)
 	}
 	return affinityFile{credential: c, path: path, original: raw, updated: fields}, nil
@@ -112,7 +113,7 @@ func (s *Service) saveCredential(c, baseline Credential) error {
 		owned := c
 		owned.extraFields = nil
 		_ = json.Unmarshal(jsonBytes(owned), &fields)
-		for _, key := range []string{"priority", "proxy_url", "model_revision", "routing_id", "quota_block", "quota_identity", "quota_revision"} {
+		for _, key := range []string{"priority", "proxy_url", "excluded_models", "model_revision", "routing_id", "quota_block", "quota_identity", "quota_revision"} {
 			delete(file.updated, key)
 		}
 		for key, value := range fields {

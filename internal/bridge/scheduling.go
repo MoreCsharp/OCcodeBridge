@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/MoreCsharp/OCcodeBridge/internal/vendors"
 )
 
 func (s *Service) schedulingResponse() (any, error) {
@@ -64,7 +66,8 @@ func (s *Service) schedulingResponse() (any, error) {
 		}
 		account["persistence_error"] = s.quotaStatus(c.ID)["persistence_error"]
 		runtime := s.schedulingAuthMatch(c, hostAuths)
-		cooldowns := schedulingModelCooldowns(runtime, models, time.Now().UTC())
+		accountModels := credentialModels(c, models)
+		cooldowns := schedulingModelCooldowns(runtime, accountModels, time.Now().UTC())
 		account["model_cooldowns"] = cooldowns
 		if runtime != nil {
 			value := map[string]any{"disabled": runtime.Disabled, "unavailable": runtime.Unavailable, "status": runtime.Status, "message": runtime.Message, "model_states_available": runtime.ModelStatesAvailable, "credential_cooldown": runtime.CredentialCooldown, "credential_blocked": runtime.CredentialBlocked}
@@ -75,12 +78,32 @@ func (s *Service) schedulingResponse() (any, error) {
 		}
 		if blocked {
 			summary["quota_blocked"]++
-		} else if !c.Disabled && schedulingAccountAvailable(runtime, models, cooldowns, windows) {
+		} else if !c.Disabled && schedulingAccountAvailable(runtime, accountModels, cooldowns, windows) {
 			summary["available"]++
 		}
 		accounts = append(accounts, account)
 	}
 	return managementJSON(200, map[string]any{"observed_at": time.Now().UTC(), "quota_auto_pause": true, "accounts": accounts, "summary": summary, "host": host, "counts_scope": "retained_plugin_logs"})
+}
+
+// credentialModels narrows configured models to those the credential can serve.
+func credentialModels(c Credential, models []Model) []Model {
+	if c.Vendor == "" && len(c.ExcludedModels) == 0 {
+		return models
+	}
+	out := make([]Model, 0, len(models))
+	for _, m := range models {
+		if c.Vendor != "" {
+			if id, _ := vendors.SplitUpstreamID(m.UpstreamID); id != c.Vendor {
+				continue
+			}
+		}
+		if c.excludesModel(m.ID) {
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // Expose only active model deadlines. Aggregate auth.Unavailable may describe a

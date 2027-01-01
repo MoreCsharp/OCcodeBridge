@@ -35,7 +35,7 @@ func (c *Credential) UnmarshalJSON(raw []byte) error {
 
 var credentialJSONFields = []string{
 	"type", "id", "label", "api_key", "vendor", "zdr", "disabled", "proxy_url", "priority",
-	"request_scoped_errors", "model_revision", "routing_id", "quota_block",
+	"excluded_models", "request_scoped_errors", "model_revision", "routing_id", "quota_block",
 	"quota_identity", "quota_revision",
 }
 

@@ -142,18 +142,23 @@ func (s *Service) management(raw json.RawMessage) (any, error) {
 			return managementJSON(400, map[string]any{"error": "invalid model reasoning mapping"})
 		}
 		cfg := s.config()
+		foundAlias := false
 		for i := range cfg.Models {
 			if cfg.Models[i].ID != in.Model {
 				continue
 			}
+			foundAlias = true
 			if cfg.Models[i].UpstreamID != in.UpstreamID {
-				return managementJSON(409, map[string]any{"error": "模型已变更，请刷新后重试"})
+				continue
 			}
 			cfg.Models[i].ReasoningMapping = in.Mapping
 			if err := s.saveConfig(cfg); err != nil {
 				return managementJSON(statusOf(err), map[string]any{"error": safeError(err)})
 			}
 			return managementJSON(200, map[string]any{"models": cfg.Models})
+		}
+		if foundAlias {
+			return managementJSON(409, map[string]any{"error": "模型已变更，请刷新后重试"})
 		}
 		return managementJSON(404, map[string]any{"error": "模型不存在，请刷新后重试"})
 	case "PUT /models":
@@ -296,11 +301,12 @@ func (s *Service) importCredential(r ManagementRequest) (any, error) {
 	s.credentialMu.Lock()
 	defer s.credentialMu.Unlock()
 	var in struct {
-		Label    string `json:"label"`
-		APIKey   string `json:"api_key"`
-		Vendor   string `json:"vendor"`
-		ZDR      bool   `json:"zdr"`
-		Priority *int   `json:"priority"`
+		Label          string   `json:"label"`
+		APIKey         string   `json:"api_key"`
+		Vendor         string   `json:"vendor"`
+		ZDR            bool     `json:"zdr"`
+		Priority       *int     `json:"priority"`
+		ExcludedModels []string `json:"excluded_models"`
 	}
 	if e := json.Unmarshal(r.Body, &in); e != nil {
 		return managementJSON(400, map[string]any{"error": "invalid credential JSON"})
@@ -317,7 +323,7 @@ func (s *Service) importCredential(r ManagementRequest) (any, error) {
 	if err != nil {
 		return managementJSON(statusOf(err), map[string]any{"error": safeError(err)})
 	}
-	c := Credential{Type: Provider, ID: PluginID + "-" + id(), Label: strings.TrimSpace(in.Label), APIKey: in.APIKey, Vendor: v.ID(), ZDR: in.ZDR, RequestScopedErrors: s.currentErrorRules(), Priority: normalizedPriority(in.Priority)}
+	c := Credential{Type: Provider, ID: PluginID + "-" + id(), Label: strings.TrimSpace(in.Label), APIKey: in.APIKey, Vendor: v.ID(), ZDR: in.ZDR, RequestScopedErrors: s.currentErrorRules(), Priority: normalizedPriority(in.Priority), ExcludedModels: normalizedExcludedModels(in.ExcludedModels)}
 	if c.Label == "" {
 		c.Label = v.DisplayName()
 	}
@@ -341,11 +347,12 @@ func (s *Service) updateCredential(r ManagementRequest) (any, error) {
 	s.credentialMu.Lock()
 	defer s.credentialMu.Unlock()
 	var in struct {
-		Label    *string `json:"label"`
-		APIKey   *string `json:"api_key"`
-		Vendor   *string `json:"vendor"`
-		ZDR      *bool   `json:"zdr"`
-		Priority *int    `json:"priority"`
+		Label          *string   `json:"label"`
+		APIKey         *string   `json:"api_key"`
+		Vendor         *string   `json:"vendor"`
+		ZDR            *bool     `json:"zdr"`
+		Priority       *int      `json:"priority"`
+		ExcludedModels *[]string `json:"excluded_models"`
 	}
 	if e := json.Unmarshal(r.Body, &in); e != nil {
 		return managementJSON(400, map[string]any{"error": "invalid credential JSON"})
@@ -382,6 +389,9 @@ func (s *Service) updateCredential(r ManagementRequest) (any, error) {
 	if in.Priority != nil {
 		c.Priority = normalizedPriority(in.Priority)
 	}
+	if in.ExcludedModels != nil {
+		c.ExcludedModels = normalizedExcludedModels(*in.ExcludedModels)
+	}
 	if in.APIKey != nil && strings.TrimSpace(*in.APIKey) != "" {
 		key := strings.TrimSpace(*in.APIKey)
 		if len(key) < 8 || strings.ContainsAny(key, "\r\n") {
@@ -404,7 +414,11 @@ func (s *Service) updateCredential(r ManagementRequest) (any, error) {
 	if e := s.saveCredential(c, baseline); e != nil {
 		return managementJSON(500, map[string]any{"error": "credential persistence failed"})
 	}
-	return managementJSON(200, map[string]any{"id": c.ID, "label": c.Label, "vendor": c.Vendor, "enabled": !c.Disabled, "priority": c.Priority})
+	excluded := normalizedExcludedModels(c.ExcludedModels)
+	if excluded == nil {
+		excluded = []string{}
+	}
+	return managementJSON(200, map[string]any{"id": c.ID, "label": c.Label, "vendor": c.Vendor, "zdr": c.ZDR, "enabled": !c.Disabled, "priority": c.Priority, "excluded_models": excluded})
 }
 
 // recheckCredential runs one usage query and clears a plan-unsupported state when

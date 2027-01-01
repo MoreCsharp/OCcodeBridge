@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -39,6 +40,35 @@ func normalizedPriority(value *int) *int {
 		n = maxCredentialPriority
 	}
 	return &n
+}
+
+func normalizedExcludedModels(models []string) []string {
+	if len(models) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(models))
+	for _, m := range models {
+		if strings.TrimSpace(m) == "" || strings.ContainsAny(m, "\r\n\t") || seen[m] {
+			continue
+		}
+		seen[m] = true
+		out = append(out, m)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (c Credential) excludesModel(modelID string) bool {
+	for _, excluded := range c.ExcludedModels {
+		if excluded == modelID {
+			return true
+		}
+	}
+	return false
 }
 
 type APIError struct {
@@ -96,7 +126,10 @@ type Credential struct {
 	ProxyURL string `json:"proxy_url,omitempty"`
 	// Priority is forwarded to CPA, which schedules higher values first.
 	// Absent (nil) means "no preference"; the plugin does not invent one.
-	Priority            *int               `json:"priority,omitempty"`
+	Priority *int `json:"priority,omitempty"`
+	// ExcludedModels lists client model aliases this credential must not serve.
+	// Empty means every configured alias matching this credential's vendor is enabled.
+	ExcludedModels      []string           `json:"excluded_models,omitempty"`
 	RequestScopedErrors []RequestErrorRule `json:"request_scoped_errors"`
 	ModelRevision       string             `json:"model_revision,omitempty"`
 	RoutingID           string             `json:"routing_id,omitempty"`
@@ -219,13 +252,26 @@ func (c *Config) validate() error {
 	if c.NonstreamMode != "native" && c.NonstreamMode != "native-fallback" && c.NonstreamMode != "stream-aggregate" {
 		return fail(400, "invalid nonstream_mode")
 	}
-	seen := map[string]bool{}
+	type modelVendorKey struct {
+		id     string
+		vendor string
+	}
+	seen := map[modelVendorKey]bool{}
 	for i := range c.Models {
 		m := &c.Models[i]
-		if strings.TrimSpace(m.ID) == "" || seen[m.ID] {
-			return fail(400, "model aliases must be nonempty and unique")
+		if strings.TrimSpace(m.ID) == "" || strings.TrimSpace(m.UpstreamID) == "" || strings.ContainsAny(m.ID+m.UpstreamID, "\r\n\t") {
+			return fail(400, "model identifiers must be nonempty and contain no control whitespace")
 		}
-		seen[m.ID] = true
+		// The leading segment selects the vendor, so it must be one this build knows.
+		vendorID, model := vendors.SplitUpstreamID(m.UpstreamID)
+		if model == "" || !knownVendor(vendorID) {
+			return fail(400, "upstream_id must start with a known vendor id: "+strings.Join(vendors.IDs(), ", "))
+		}
+		key := modelVendorKey{id: m.ID, vendor: vendorID}
+		if seen[key] {
+			return fail(400, "model aliases must be unique per vendor")
+		}
+		seen[key] = true
 		if m.ReasoningMapping == nil {
 			m.ReasoningMapping = defaultModelReasoningMapping(m.UpstreamID)
 			if c.ReasoningMapping != nil && strings.Contains(strings.ToLower(m.UpstreamID), "deepseek") {
@@ -235,13 +281,6 @@ func (c *Config) validate() error {
 		}
 		if err := m.ReasoningMapping.validate(); err != nil {
 			return err
-		}
-		if strings.TrimSpace(m.UpstreamID) == "" || strings.ContainsAny(m.ID+m.UpstreamID, "\r\n\t") {
-			return fail(400, "model identifiers must be nonempty and contain no control whitespace")
-		}
-		// The leading segment selects the vendor, so it must be one this build knows.
-		if id, model := vendors.SplitUpstreamID(m.UpstreamID); model == "" || !knownVendor(id) {
-			return fail(400, "upstream_id must start with a known vendor id: "+strings.Join(vendors.IDs(), ", "))
 		}
 	}
 	c.ReasoningMapping = nil
